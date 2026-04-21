@@ -12,6 +12,7 @@ namespace DevExp
     {
         protected void Application_Start()
         {
+            DevExpress.Web.ASPxWebControl.GlobalTheme = "Material";
             AreaRegistration.RegisterAllAreas();
             FilterConfig.RegisterGlobalFilters(GlobalFilters.Filters);
             RouteConfig.RegisterRoutes(RouteTable.Routes);

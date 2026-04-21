@@ -1,0 +1,46 @@
+﻿@using DevExpress.Web.Mvc
+@using System.Web.UI.WebControls
+@using DevExpress.XtraRichEdit
+
+@{
+    bool isReadonly = ViewBag.IsReadonly ?? false;
+    string fileName = ViewBag.FileName as string ?? "DefaultProtocol.docx";
+    string filePath = ViewBag.FilePath as string;
+}
+@Html.DevExpress().RichEdit(settings =>
+{
+    settings.Name = "RichEditor";
+    settings.WorkDirectory = "~/App_Data/WorkDirectory";
+    settings.Height = 800;
+    settings.Width = Unit.Percentage(100);
+    settings.Settings.Views.ViewType = DevExpress.Web.ASPxRichEdit.RichEditViewType.PrintLayout;
+    settings.Settings.HorizontalRuler.Visibility = DevExpress.XtraRichEdit.RichEditRulerVisibility.Visible;
+    settings.ReadOnly = isReadonly;
+    settings.RibbonMode = RichEditRibbonMode.Auto;
+
+    settings.Settings.Behavior.Save = DevExpress.XtraRichEdit.DocumentCapability.Hidden;
+    settings.Settings.Behavior.SaveAs = DevExpress.XtraRichEdit.DocumentCapability.Hidden;
+    settings.Settings.Behavior.Open = DevExpress.XtraRichEdit.DocumentCapability.Hidden;
+    settings.Settings.Behavior.CreateNew = DevExpress.XtraRichEdit.DocumentCapability.Hidden;
+
+    // Handles RichEdit internal callbacks (auto document sync)
+    settings.CallbackRouteValues = new
+    {
+        Controller = "Home",
+        Action = "RichEditPartial",
+        fileName = fileName          // passed on every internal callback
+    };
+
+    // ** THE KEY: CustomActionRouteValues handles PerformCallback() calls **
+    settings.CustomActionRouteValues = new
+    {
+        Controller = "Home",
+        Action = "RichEditSave"
+        // fileName comes from the data object passed in PerformCallback
+    };
+
+    //// Load the document on first render
+    //settings.ClientSideEvents.Init = string.Format(
+    //    "function(s,e){{ s.PerformCallback(); }}");
+
+}).Open(filePath, DocumentFormat.OpenXml).GetHtml()
