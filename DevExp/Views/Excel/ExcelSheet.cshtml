@@ -1,0 +1,44 @@
+﻿@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    string fileName = ViewBag.FileName as string ?? "NewFile.xlsx";
+    bool isReadonly = ViewBag.IsReadonly ?? false;
+}
+
+@Html.DevExpress().GetStyleSheets(
+    new StyleSheet { ExtensionSuite = ExtensionSuite.Spreadsheet }
+)
+@Html.DevExpress().GetScripts(
+    new Script { ExtensionSuite = ExtensionSuite.Spreadsheet }
+)
+
+<div style="display:flex;justify-content:space-between;margin-bottom:10px;align-items:center">
+    <h2>Editing: @fileName</h2>
+    @if (!isReadonly)
+    {
+        <div>
+            <button onclick="saveExcel()">💾 Save</button>
+            <span id="saveStatus" style="margin-left:12px; color:green;"></span>
+        </div>
+    }
+</div>
+
+
+
+@Html.Partial("_ExcelSpreadSheetPartial")
+
+<script>
+  var currentFileName = '@Html.Raw(fileName)';
+
+    ExcelSpreadSheet.CustomCallback.AddHandler(function (s, e) {
+        if (e.parameter === 'saved') {
+            alert('Saved successfully!');
+        }
+    });
+
+    function saveExcel() {
+        ExcelSpreadSheet.PerformCallback({
+            customAction: 'save',
+            fileName: currentFileName
+        });
+    }
+</script>
