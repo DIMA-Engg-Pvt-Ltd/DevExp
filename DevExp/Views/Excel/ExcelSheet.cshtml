@@ -1,7 +1,7 @@
 ﻿@{
     Layout = "~/Views/Shared/_Layout.cshtml";
     string fileName = ViewBag.FileName as string ?? "NewFile.xlsx";
-    bool isReadonly = ViewBag.IsReadonly ?? false;
+    bool isReadonly = ViewBag.IsReadonly is bool b && b;
 }
 
 @Html.DevExpress().GetStyleSheets(
@@ -10,25 +10,45 @@
 @Html.DevExpress().GetScripts(
     new Script { ExtensionSuite = ExtensionSuite.Spreadsheet }
 )
+<style>
+    #customViewLockBtn,
+    #customViewUnlockBtn {
+        height: 32px;
+        padding: 4px 10px;
+        font-size: 13px;
+        display: inline-flex;
+        align-items: center;
+    }
+</style>
+<div style="display:flex; gap:10px; align-items:center; margin-bottom:10px; flex-wrap:wrap;">
+    <h2 style="margin:0;" id="pageTitle">
+        @(isReadonly ? "Viewing" : "Editing"): @fileName
+    </h2>
 
-<div style="display:flex;justify-content:space-between;margin-bottom:10px;align-items:center">
-    <h2>Editing: @fileName</h2>
     @if (!isReadonly)
     {
-        <div>
-            <button onclick="saveExcel()">💾 Save</button>
-            <span id="saveStatus" style="margin-left:12px; color:green;"></span>
-        </div>
+        <button class="btn btn-success" onclick="saveExcel()">
+            💾 Save
+        </button>
+        <button class="btn btn-outline-warning" onclick="lockSelected()">
+            🔒 Lock Cells
+        </button>
+        <button class="btn btn-outline-secondary" onclick="unlockSelected()">
+            🔓 Unlock Cells
+        </button>
     }
 </div>
 
+<div id="actionStatus" style="margin-bottom:8px;"></div>
 
-
-@Html.Partial("_ExcelSpreadSheetPartial")
+<div id="spreadsheetPanel">
+    @Html.Partial("_ExcelSpreadSheetPartial")
+</div>
 
 <script>
-  var currentFileName = '@Html.Raw(fileName)';
+    var currentFileName = '@Html.Raw(fileName)';
 
+    // ── Save ──
     ExcelSpreadSheet.CustomCallback.AddHandler(function (s, e) {
         if (e.parameter === 'saved') {
             alert('Saved successfully!');
@@ -36,9 +56,66 @@
     });
 
     function saveExcel() {
+        // Temporarily point custom action back to save
         ExcelSpreadSheet.PerformCallback({
             customAction: 'save',
-            fileName: currentFileName
+            fileName:     currentFileName
         });
     }
+
+    // ── Lock / Unlock ──
+    function lockSelected()   { applyLockAction('lock');   }
+    function unlockSelected() { applyLockAction('unlock'); }
+
+    function applyLockAction(action) {
+        var statusEl = document.getElementById('actionStatus');
+        var range    = '';
+
+        try {
+            var sel       = ExcelSpreadSheet.GetSelection();
+            var startCell = columnToLetter(sel.leftColumnIndex)  + (sel.topRowIndex    + 1);
+            var endCell   = columnToLetter(sel.rightColumnIndex) + (sel.bottomRowIndex + 1);
+            range = (startCell === endCell) ? startCell : startCell + ':' + endCell;
+        } catch (e) {
+            statusEl.innerHTML =
+                '<span style="color:red">❌ Could not get selection: ' + e + '</span>';
+            return;
+        }
+
+        if (!range) {
+            statusEl.innerHTML =
+                '<span style="color:red">❌ Please select cells first.</span>';
+            return;
+        }
+
+        statusEl.innerHTML = '<span style="color:gray">Applying ' + range + '...</span>';
+
+        
+        ExcelSpreadSheet.PerformCallback({
+            customAction: action === 'lock' ? 'lock' : 'unlock',
+            lockAction:   action,
+            cellRange:    range,
+            fileName:     currentFileName
+        });
+
+        ExcelSpreadSheet.EndCallback.AddHandler(function () {
+            statusEl.innerHTML = action === 'lock'
+                ? '<span style="color:green">✅ <b>' + range + '</b> locked!</span>'
+                : '<span style="color:green">✅ <b>' + range + '</b> unlocked!</span>';
+        });
+    }
+
+    // Convert 0-based column index to Excel letter
+    function columnToLetter(col) {
+        var letter = '';
+        var colNum = col + 1;
+        while (colNum > 0) {
+            var mod = (colNum - 1) % 26;
+            letter  = String.fromCharCode(65 + mod) + letter;
+            colNum  = Math.floor((colNum - mod - 1) / 26);
+        }
+        return letter;
+    }
+
+
 </script>

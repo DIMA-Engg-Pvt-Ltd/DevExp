@@ -1,30 +1,43 @@
 ﻿@using DevExpress.Web.Mvc
-@using System.Web.UI.WebControls
+    @using System.Web.UI.WebControls
 
-@{
-    string fileName = ViewBag.FileName as string ?? "NewFile.xlsx";
-    string filePath = ViewBag.FilePath as string;
-}
+    @{
+        string fileName = ViewBag.FileName as string ?? "NewFile.xlsx";
+        string filePath = ViewBag.FilePath as string;
+        bool isReadonly = ViewBag.IsReadonly is bool b && b;
+    }
+    <style>
+        #customViewLockBtn,
+        #customViewUnlockBtn {
+            height: 32px;
+            padding: 4px 10px;
+            font-size: 13px;
+            display: inline-flex;
+            align-items: center;
+        }
+    </style>
 
-@(Html.DevExpress().Spreadsheet(settings =>
-{
-    settings.Name   = "ExcelSpreadSheet";
-    settings.Width  = Unit.Percentage(100);
-    settings.Height = 800;
-
-    settings.ShowFormulaBar          = true;
-
-    settings.CallbackRouteValues = new
+    @(Html.DevExpress().Spreadsheet(settings =>
     {
-        Controller = "Excel",
-        Action     = "ExcelPartial",
-        fileName   = fileName
-    };
+        settings.Name           = "ExcelSpreadSheet";
+        settings.Width          = Unit.Percentage(100);
+        settings.Height         = 800;
+        settings.WorkDirectory  = Server.MapPath("~/App_Data/ExcelFiles/");
+        settings.ReadOnly       = isReadonly;
+        settings.ShowFormulaBar = true;
 
-    settings.CustomActionRouteValues = new
-    {
-        Controller = "Excel",
-        Action     = "SaveExcelSpreadSheet"
-    };
+        settings.CallbackRouteValues = new
+        {
+            Controller = "Excel",
+            Action     = "ExcelPartial",
+            fileName   = fileName
+        };
 
-}).Open(filePath).GetHtml())
+        settings.CustomActionRouteValues = new
+        {
+            Controller = "Excel",
+            Action     = "SaveExcelSpreadSheet",
+            fileName = fileName
+        };
+
+    }).Open(filePath).GetHtml())
