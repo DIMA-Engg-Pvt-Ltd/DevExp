@@ -1,0 +1,30 @@
+﻿@using DevExpress.Web.Mvc
+@using System.Web.UI.WebControls
+
+@{
+    string fileName = ViewBag.FileName as string ?? "NewFile.xlsx";
+    string filePath = ViewBag.FilePath as string;
+}
+
+@(Html.DevExpress().Spreadsheet(settings =>
+{
+    settings.Name   = "ExcelSpreadSheet";
+    settings.Width  = Unit.Percentage(100);
+    settings.Height = 800;
+
+    settings.ShowFormulaBar          = true;
+
+    settings.CallbackRouteValues = new
+    {
+        Controller = "Excel",
+        Action     = "ExcelPartial",
+        fileName   = fileName
+    };
+
+    settings.CustomActionRouteValues = new
+    {
+        Controller = "Excel",
+        Action     = "SaveExcelSpreadSheet"
+    };
+
+}).Open(filePath).GetHtml())

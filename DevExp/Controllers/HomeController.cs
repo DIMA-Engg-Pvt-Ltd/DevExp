@@ -73,7 +73,7 @@ namespace DevExp.Controllers
             // Safety net — create if somehow missing
             if (!System.IO.File.Exists(filePath))
                 CreateFromTemplate(filePath);
-            return RichEditExtension.Open("RichEditor", filePath, DocumentFormat.OpenXml);
+            return RichEditExtension.Open("RichEditor", filePath, DevExpress.XtraRichEdit.DocumentFormat.OpenXml);
         }
 
         // ── CUSTOM ACTION: Called by RichEditor.PerformCallback({fileName}) ──────
@@ -103,7 +103,7 @@ namespace DevExp.Controllers
 
             using (var server = new RichEditDocumentServer())
             {
-                server.LoadDocument(templatePath, DocumentFormat.OpenXml);
+                server.LoadDocument(templatePath, DevExpress.XtraRichEdit.DocumentFormat.OpenXml);
                 Document doc = server.Document;
 
                 // Your replacement values
@@ -137,7 +137,7 @@ namespace DevExp.Controllers
                 }
 
                 Directory.CreateDirectory(Path.GetDirectoryName(outputFilePath));
-                server.SaveDocument(outputFilePath, DocumentFormat.OpenXml);
+                server.SaveDocument(outputFilePath, DevExpress.XtraRichEdit.DocumentFormat.OpenXml);
             }
         }
 
