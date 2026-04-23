@@ -6,16 +6,6 @@
         string filePath = ViewBag.FilePath as string;
         bool isReadonly = ViewBag.IsReadonly is bool b && b;
     }
-    <style>
-        #customViewLockBtn,
-        #customViewUnlockBtn {
-            height: 32px;
-            padding: 4px 10px;
-            font-size: 13px;
-            display: inline-flex;
-            align-items: center;
-        }
-    </style>
 
     @(Html.DevExpress().Spreadsheet(settings =>
     {
