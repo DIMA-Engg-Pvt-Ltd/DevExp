@@ -1,0 +1,42 @@
+﻿@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    string fileName = ViewBag.FileName as string ?? "DefaultSTPProtocol";
+    string workFileName = ViewBag.WorkFileName as string ?? "";
+}
+
+@Html.DevExpress().GetStyleSheets(
+    new StyleSheet { ExtensionSuite = ExtensionSuite.RichEdit }
+)
+@Html.DevExpress().GetScripts(
+    new Script { ExtensionSuite = ExtensionSuite.RichEdit }
+)
+
+<h2>@fileName</h2>
+
+@Html.Partial("_RichEditorPartial")
+
+<div style="margin-top:10px; text-align:right;">
+    <span id="saveStatus" style="margin-right:12px;"></span>
+    <button onclick="saveDocument()"
+            style="padding:8px 24px; background:#0078d4; color:white;
+                   border:none; border-radius:3px; cursor:pointer; font-size:13px;">
+         Save
+    </button>
+</div>
+
+<script>
+    function saveDocument() {
+        var status = document.getElementById('saveStatus');
+        status.style.color = 'gray';
+        status.innerText   = 'Saving...';
+
+        RichEditor.PerformCallback(
+            { fileName: '@fileName', workFileName: '@workFileName' },
+            function () {
+                status.style.color = 'green';
+                status.innerText   = 'Saved';
+                setTimeout(function () { status.innerText = ''; }, 3000);
+            }
+        );
+    }
+</script>

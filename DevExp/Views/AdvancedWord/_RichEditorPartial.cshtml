@@ -1,0 +1,52 @@
+﻿@using DevExpress.Web.Mvc
+@using System.Web.UI.WebControls
+@using DevExpress.XtraRichEdit
+
+@{
+    string fileName = ViewBag.FileName as string ?? "DefaultSTPProtocol";
+    string workFileName = ViewBag.WorkFileName as string ?? "";
+    string filePath = ViewBag.FilePath as string ?? "";
+}
+
+@Html.DevExpress().RichEdit(settings =>
+{
+    settings.Name = "RichEditor";
+    settings.WorkDirectory = "~/App_Data/WorkDirectory";
+    settings.Height = 800;
+    settings.Width = Unit.Percentage(100);
+
+    settings.Settings.Views.ViewType = DevExpress.Web.ASPxRichEdit.RichEditViewType.PrintLayout;
+    settings.Settings.HorizontalRuler.Visibility = DevExpress.XtraRichEdit.RichEditRulerVisibility.Visible;
+
+    settings.ReadOnly = false; // NOT globally readonly — range permissions handle it
+    settings.RibbonMode = RichEditRibbonMode.Auto;
+
+    settings.Settings.Behavior.Save = DevExpress.XtraRichEdit.DocumentCapability.Hidden;
+    settings.Settings.Behavior.SaveAs = DevExpress.XtraRichEdit.DocumentCapability.Hidden;
+    settings.Settings.Behavior.Open = DevExpress.XtraRichEdit.DocumentCapability.Hidden;
+    settings.Settings.Behavior.CreateNew = DevExpress.XtraRichEdit.DocumentCapability.Hidden;
+
+    // Must match rp.Group = "Everyone" set server-side 
+    settings.Settings.Authentication.UserName = "CurrentUser";
+    settings.Settings.Authentication.Group = "Everyone";
+
+    // Visual indicator for editable regions
+    settings.Settings.RangePermissions.Visibility = DevExpress.XtraRichEdit.RichEditRangePermissionVisibility.Auto;
+    settings.Settings.RangePermissions.BracketsColor = System.Drawing.Color.FromArgb(0, 150, 0);
+    settings.Settings.RangePermissions.HighlightColor = System.Drawing.Color.FromArgb(198, 239, 206);
+
+    settings.CallbackRouteValues = new
+    {
+        Controller = "AdvancedWord",
+        Action = "RichEditPartial",
+        fileName = fileName,
+        workFileName = workFileName
+    };
+
+    settings.CustomActionRouteValues = new
+    {
+        Controller = "AdvancedWord",
+        Action = "RichEditSave"
+    };
+
+}).Open(filePath, DocumentFormat.OpenXml).GetHtml()
