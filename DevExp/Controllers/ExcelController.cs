@@ -29,7 +29,7 @@ namespace DevExp.Controllers
             return View();
         }
 
-        public ActionResult ExcelPartial(string fileName)
+        public ActionResult ExcelPartial(string fileName, bool isReadonly = false)
         {
             string path = GetFilePath(fileName);
 
@@ -60,6 +60,7 @@ namespace DevExp.Controllers
                     sheet.Protection.AllowDeleteColumns = true;
                     sheet.Protection.AllowEditObject = true;
                     sheet.Protection.AllowEditScenarios = true;
+                    sheet.Protection.AllowInsertHyperlinks = true;
 
                     package.Save();
                 }
@@ -67,7 +68,7 @@ namespace DevExp.Controllers
 
             ViewBag.FilePath = path;
             ViewBag.FileName = fileName;
-            ViewBag.IsReadonly = false;
+            ViewBag.IsReadonly = isReadonly;
 
             return PartialView("_ExcelSpreadSheetPartial");
         }
@@ -77,13 +78,20 @@ namespace DevExp.Controllers
         {
             string fileName = Request.Params["fileName"];
             string customAction = Request.Params["customAction"];
-            string path = GetFilePath(fileName);
+            string command = Request.Params["command"];
+            string path = GetFilePath(fileName ?? "NewFile.xlsx");
+
+            if (!string.IsNullOrEmpty(command) && string.IsNullOrEmpty(customAction))
+            {
+                return SpreadsheetExtension.GetCallbackResult(GetSpreadsheetSettings(fileName ?? "NewFile.xlsx"));
+            }
 
             if (customAction == "lock" || customAction == "unlock")
             {
                 return ApplyLockCallback();
             }
 
+            // Normal save
             SpreadsheetExtension.SaveCopy("ExcelSpreadSheet", path);
 
             var lockedRanges = Session["LockedRanges_" + fileName] as List<string>;
@@ -92,6 +100,7 @@ namespace DevExp.Controllers
                 using (var package = new ExcelPackage(new FileInfo(path)))
                 {
                     var sheet = package.Workbook.Worksheets[1];
+
                     sheet.Protection.IsProtected = false;
                     sheet.Cells[1, 1, 1048576, 16384].Style.Locked = false;
 
@@ -112,6 +121,7 @@ namespace DevExp.Controllers
                     sheet.Protection.AllowDeleteColumns = true;
                     sheet.Protection.AllowEditObject = true;
                     sheet.Protection.AllowEditScenarios = true;
+                    sheet.Protection.AllowInsertHyperlinks = true;
 
                     package.Save();
                 }
@@ -119,155 +129,6 @@ namespace DevExp.Controllers
 
             SpreadsheetExtension.GetCallbackResult(GetSpreadsheetSettings(fileName));
             return Content("saved");
-        }
-
-        [HttpPost]
-        public ActionResult LockCells(string fileName, string cellRange)
-        {
-            try
-            {
-                string path = GetFilePath(fileName);
-                string tempPath = path + ".tmp";
-
-                SpreadsheetExtension.SaveCopy("ExcelSpreadSheet", tempPath);
-
-                bool tempHasData = false;
-                using (var pkg = new ExcelPackage(new FileInfo(tempPath)))
-                {
-                    tempHasData = pkg.Workbook.Worksheets[1].Dimension != null;
-                }
-
-                string sourceFile = tempHasData ? tempPath : path;
-
-                using (var package = new ExcelPackage(new FileInfo(sourceFile)))
-                {
-                    var sheet = package.Workbook.Worksheets[1];
-
-                    sheet.Protection.IsProtected = false;
-                    sheet.Cells[1, 1, 1048576, 16384].Style.Locked = false;
-                    sheet.Cells[cellRange].Style.Locked = true;
-
-                    sheet.Protection.IsProtected = true;
-                    sheet.Protection.AllowSelectLockedCells = true;
-                    sheet.Protection.AllowSelectUnlockedCells = true;
-                    sheet.Protection.AllowSort = true;
-                    sheet.Protection.AllowAutoFilter = true;
-                    sheet.Protection.AllowFormatCells = true;
-                    sheet.Protection.AllowFormatColumns = true;
-                    sheet.Protection.AllowFormatRows = true;
-                    sheet.Protection.AllowInsertRows = true;
-                    sheet.Protection.AllowInsertColumns = true;
-                    sheet.Protection.AllowDeleteRows = true;
-                    sheet.Protection.AllowDeleteColumns = true;
-                    sheet.Protection.AllowEditObject = true;
-                    sheet.Protection.AllowEditScenarios = true;
-
-                    package.SaveAs(new FileInfo(path));
-                }
-
-                if (System.IO.File.Exists(tempPath))
-                {
-                    System.IO.File.Delete(tempPath);
-                }
-
-                var key = "LockedRanges_" + fileName;
-                var lockedRanges = Session[key] as List<string> ?? new List<string>();
-                if (!lockedRanges.Contains(cellRange))
-                {
-                    lockedRanges.Add(cellRange);
-                }
-                    
-                Session[key] = lockedRanges;
-                return Json(new { success = true });
-            }
-            catch (Exception ex)
-            {
-                return Json(new { success = false, message = ex.Message });
-            }
-        }
-
-        [HttpPost]
-        public ActionResult UnlockCells(string fileName, string cellRange)
-        {
-            try
-            {
-                string path = GetFilePath(fileName);
-                string tempPath = path + ".tmp";
-
-                SpreadsheetExtension.SaveCopy("ExcelSpreadSheet", tempPath);
-
-                bool tempHasData = false;
-                using (var pkg = new ExcelPackage(new FileInfo(tempPath)))
-                {
-                    tempHasData = pkg.Workbook.Worksheets[1].Dimension != null;
-                }
-
-                string sourceFile = tempHasData ? tempPath : path;
-
-                using (var package = new ExcelPackage(new FileInfo(sourceFile)))
-                {
-                    var sheet = package.Workbook.Worksheets[1];
-                    sheet.Protection.IsProtected = false;
-                    sheet.Cells[1, 1, 1048576, 16384].Style.Locked = false;
-                    sheet.Cells[cellRange].Style.Locked = false;
-                    package.SaveAs(new FileInfo(path));
-                }
-
-                if (System.IO.File.Exists(tempPath))
-                {
-                    System.IO.File.Delete(tempPath);
-                }
-                    
-                var key = "LockedRanges_" + fileName;
-                var lockedRanges = Session[key] as List<string>;
-                if (lockedRanges != null)
-                {
-                    lockedRanges.Remove(cellRange);
-                    Session[key] = lockedRanges;
-                }
-
-                return Json(new { success = true });
-            }
-            catch (Exception ex)
-            {
-                return Json(new { success = false, message = ex.Message });
-            }
-        }
-
-        private string GetFilePath(string fileName)
-        {
-            string folder = Server.MapPath("~/App_Data/ExcelFiles/");
-
-            if (!Directory.Exists(folder))
-                Directory.CreateDirectory(folder);
-
-            return Path.Combine(folder, fileName);
-        }
-
-        private SpreadsheetSettings GetSpreadsheetSettings(string fileName)
-        {
-            var settings = new SpreadsheetSettings();
-
-            settings.Name = "ExcelSpreadSheet";
-            settings.Width = System.Web.UI.WebControls.Unit.Percentage(100);
-            settings.Height = 800;
-            settings.WorkDirectory = Server.MapPath("~/App_Data/ExcelFiles/");
-            settings.ShowFormulaBar = true;
-
-            settings.CallbackRouteValues = new
-            {
-                Controller = "Excel",
-                Action = "ExcelPartial",
-                fileName = fileName
-            };
-
-            settings.CustomActionRouteValues = new
-            {
-                Controller = "Excel",
-                Action = "ApplyLockCallback"
-            };
-
-            return settings;
         }
 
         [HttpPost]
@@ -284,19 +145,15 @@ namespace DevExp.Controllers
                 var sheet = document.Worksheets.ActiveWorksheet;
 
                 if (sheet.IsProtected)
-                {
                     sheet.Unprotect("");
-                }
-                    
+
                 var key = "LockedRanges_" + fileName;
                 var lockedRanges = Session[key] as List<string> ?? new List<string>();
 
                 if (action == "lock")
                 {
                     if (!lockedRanges.Contains(cellRange))
-                    {
                         lockedRanges.Add(cellRange);
-                    }
                 }
                 else
                 {
@@ -331,30 +188,24 @@ namespace DevExp.Controllers
                             {
                                 newLockedRanges.Add(GetRangeAddress(lRowStart, lColStart, uRowStart - 1, lColEnd));
                             }
-
+                                
                             if (lRowEnd > uRowEnd)
                             {
                                 newLockedRanges.Add(GetRangeAddress(uRowEnd + 1, lColStart, lRowEnd, lColEnd));
                             }
-
+                                
                             if (lColStart < uColStart)
                             {
-                                newLockedRanges.Add(GetRangeAddress(
-                                        Math.Max(lRowStart, uRowStart),
-                                        lColStart,
-                                        Math.Min(lRowEnd, uRowEnd),
-                                        uColStart - 1));
+                                newLockedRanges.Add(GetRangeAddress(Math.Max(lRowStart, uRowStart), lColStart,
+                                                    Math.Min(lRowEnd, uRowEnd), uColStart - 1));
                             }
                                 
                             if (lColEnd > uColEnd)
                             {
-                                newLockedRanges.Add(GetRangeAddress(
-                                       Math.Max(lRowStart, uRowStart),
-                                       uColEnd + 1,
-                                       Math.Min(lRowEnd, uRowEnd),
-                                       lColEnd));
+                                newLockedRanges.Add(GetRangeAddress(Math.Max(lRowStart, uRowStart), uColEnd + 1, 
+                                                    Math.Min(lRowEnd, uRowEnd), lColEnd));
                             }
-                               
+                                
                         }
                         catch
                         {
@@ -366,11 +217,11 @@ namespace DevExp.Controllers
                 }
 
                 Session[key] = lockedRanges;
+
                 sheet.Cells.Protection.Locked = false;
                 foreach (var range in lockedRanges)
-                {
                     sheet.Range[range].Protection.Locked = true;
-                }
+
                 if (lockedRanges.Count > 0)
                 {
                     sheet.Protect("",
@@ -384,7 +235,9 @@ namespace DevExp.Controllers
                         DevExpress.Spreadsheet.WorksheetProtectionPermissions.InsertRows |
                         DevExpress.Spreadsheet.WorksheetProtectionPermissions.InsertColumns |
                         DevExpress.Spreadsheet.WorksheetProtectionPermissions.DeleteRows |
-                        DevExpress.Spreadsheet.WorksheetProtectionPermissions.DeleteColumns);
+                        DevExpress.Spreadsheet.WorksheetProtectionPermissions.DeleteColumns |
+                        DevExpress.Spreadsheet.WorksheetProtectionPermissions.InsertHyperlinks |
+                        DevExpress.Spreadsheet.WorksheetProtectionPermissions.Objects);
                 }
 
                 SpreadsheetExtension.SaveCopy("ExcelSpreadSheet", path);
@@ -394,9 +247,44 @@ namespace DevExp.Controllers
             return SpreadsheetExtension.GetCallbackResult(GetSpreadsheetSettings(fileName));
         }
 
+        private string GetFilePath(string fileName)
+        {
+            string folder = Server.MapPath("~/App_Data/ExcelFiles/");
+            if (!Directory.Exists(folder))
+                Directory.CreateDirectory(folder);
+            return Path.Combine(folder, fileName);
+        }
+
+        private SpreadsheetSettings GetSpreadsheetSettings(string fileName)
+        {
+            var settings = new SpreadsheetSettings();
+            settings.Name = "ExcelSpreadSheet";
+            settings.Width = System.Web.UI.WebControls.Unit.Percentage(100);
+            settings.Height = 800;
+            settings.WorkDirectory = Server.MapPath("~/App_Data/ExcelFiles/");
+            settings.ShowFormulaBar = true;
+
+            settings.CallbackRouteValues = new
+            {
+                Controller = "Excel",
+                Action = "ExcelPartial",
+                fileName = fileName
+            };
+
+            settings.CustomActionRouteValues = new
+            {
+                Controller = "Excel",
+                Action = "SaveExcelSpreadSheet",
+                fileName = fileName
+            };
+
+            return settings;
+        }
+
         private string GetRangeAddress(int rowStart, int colStart, int rowEnd, int colEnd)
         {
-            return ColIndexToLetter(colStart) + (rowStart + 1) + ":" + ColIndexToLetter(colEnd) + (rowEnd + 1);
+            return ColIndexToLetter(colStart) + (rowStart + 1) + ":" +
+                   ColIndexToLetter(colEnd) + (rowEnd + 1);
         }
 
         private string ColIndexToLetter(int col)

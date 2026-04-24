@@ -51,7 +51,7 @@ namespace DevExp.Controllers
                 BuildProtectedWorkCopy(sourcePath, workFilePath);
             }
 
-            return RichEditExtension.Open("RichEditor", workFilePath, DocumentFormat.OpenXml);
+            return RichEditExtension.Open("RichEditor", workFilePath, DevExpress.XtraRichEdit.DocumentFormat.OpenXml);
         }
 
         public ActionResult RichEditSave(string fileName, string workFileName)
@@ -71,7 +71,7 @@ namespace DevExp.Controllers
 
                 using (var server = new RichEditDocumentServer())
                 {
-                    server.LoadDocument(workFilePath, DocumentFormat.OpenXml);
+                    server.LoadDocument(workFilePath, DevExpress.XtraRichEdit.DocumentFormat.OpenXml);
 
                     if (server.Document.IsDocumentProtected)
                         server.Document.Unprotect();
@@ -82,7 +82,7 @@ namespace DevExp.Controllers
                     perms.Clear();
                     server.Document.EndUpdateRangePermissions(perms);
 
-                    server.SaveDocument(outputPath, DocumentFormat.OpenXml);
+                    server.SaveDocument(outputPath, DevExpress.XtraRichEdit.DocumentFormat.OpenXml);
                 }
             }
             catch (Exception ex)
@@ -98,7 +98,7 @@ namespace DevExp.Controllers
         {
             using (var server = new RichEditDocumentServer())
             {
-                server.LoadDocument(sourcePath, DocumentFormat.OpenXml);
+                server.LoadDocument(sourcePath, DevExpress.XtraRichEdit.DocumentFormat.OpenXml);
                 Document doc = server.Document;
 
                 // Ensure no leftover protection
@@ -188,7 +188,7 @@ namespace DevExp.Controllers
                 doc.Protect("", DocumentProtectionType.ReadOnly);
 
                 Directory.CreateDirectory(Path.GetDirectoryName(workFilePath));
-                server.SaveDocument(workFilePath, DocumentFormat.OpenXml);
+                server.SaveDocument(workFilePath, DevExpress.XtraRichEdit.DocumentFormat.OpenXml);
             }
         }
 

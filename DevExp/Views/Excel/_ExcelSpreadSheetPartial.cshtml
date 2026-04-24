@@ -1,33 +1,66 @@
 ﻿@using DevExpress.Web.Mvc
-    @using System.Web.UI.WebControls
+@using DevExpress.Web
+@using DevExpress.Web.ASPxSpreadsheet
+@using System.Web.UI.WebControls
 
-    @{
-        string fileName = ViewBag.FileName as string ?? "NewFile.xlsx";
-        string filePath = ViewBag.FilePath as string;
-        bool isReadonly = ViewBag.IsReadonly is bool b && b;
+@{
+    string fileName = ViewBag.FileName as string ?? "NewFile.xlsx";
+    string filePath = ViewBag.FilePath as string;
+    bool isReadonly = ViewBag.IsReadonly is bool b && b;
+}
+
+@(Html.DevExpress().Spreadsheet(settings =>
+{
+    settings.Name           = "ExcelSpreadSheet";
+    settings.Width          = Unit.Percentage(100);
+    settings.Height         = 800;
+    settings.WorkDirectory  = Server.MapPath("~/App_Data/ExcelFiles/");
+    settings.ReadOnly       = isReadonly;
+    settings.ShowFormulaBar = true;
+
+    settings.CallbackRouteValues = new
+    {
+        Controller = "Excel",
+        Action     = "ExcelPartial",
+        fileName   = fileName
+    };
+
+    settings.CustomActionRouteValues = new
+    {
+        Controller = "Excel",
+        Action     = "SaveExcelSpreadSheet",
+        fileName   = fileName
+    };
+
+    if (!isReadonly)
+    {
+        
+        settings.RibbonMode = SpreadsheetRibbonMode.Ribbon;
+
+        settings.Init = (sender, e) =>
+        {
+            var spreadsheet = sender as MVCxSpreadsheet;
+            if (spreadsheet == null) return;
+
+            spreadsheet.CreateDefaultRibbonTabs(true);
+
+            var lockTab   = spreadsheet.RibbonTabs.Add("Protection");
+            var lockGroup = lockTab.Groups.Add("Protection");
+
+            var lockBtn = new RibbonButtonItem("lockCellsBtn", "🔒 Lock Cells");
+            lockBtn.Size = RibbonItemSize.Large;
+
+            var unlockBtn = new RibbonButtonItem("unlockCellsBtn", "🔓 Unlock Cells");
+            unlockBtn.Size = RibbonItemSize.Large;
+
+            lockGroup.Items.Add(lockBtn);
+            lockGroup.Items.Add(unlockBtn);
+        };
+
+        settings.ClientSideEvents.CustomCommandExecuted = @"function(s, e) {
+            if (e.item.name === 'lockCellsBtn')   { lockSelected();   }
+            if (e.item.name === 'unlockCellsBtn') { unlockSelected(); }
+        }";
     }
 
-    @(Html.DevExpress().Spreadsheet(settings =>
-    {
-        settings.Name           = "ExcelSpreadSheet";
-        settings.Width          = Unit.Percentage(100);
-        settings.Height         = 800;
-        settings.WorkDirectory  = Server.MapPath("~/App_Data/ExcelFiles/");
-        settings.ReadOnly       = isReadonly;
-        settings.ShowFormulaBar = true;
-
-        settings.CallbackRouteValues = new
-        {
-            Controller = "Excel",
-            Action     = "ExcelPartial",
-            fileName   = fileName
-        };
-
-        settings.CustomActionRouteValues = new
-        {
-            Controller = "Excel",
-            Action     = "SaveExcelSpreadSheet",
-            fileName = fileName
-        };
-
-    }).Open(filePath).GetHtml())
+}).Open(filePath).GetHtml())
