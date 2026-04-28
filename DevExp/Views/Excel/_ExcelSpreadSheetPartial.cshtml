@@ -17,7 +17,6 @@
     settings.WorkDirectory  = Server.MapPath("~/App_Data/ExcelFiles/");
     settings.ReadOnly       = isReadonly;
     settings.ShowFormulaBar = true;
-
     settings.CallbackRouteValues = new
     {
         Controller = "Excel",
@@ -56,6 +55,15 @@
             lockGroup.Items.Add(lockBtn);
             lockGroup.Items.Add(unlockBtn);
 
+            var lockChartBtn = new RibbonButtonItem("lockChartBtn", "🔒 Lock Charts");
+            lockChartBtn.Size = RibbonItemSize.Large;
+
+            var unlockChartBtn = new RibbonButtonItem("unlockChartBtn", "🔓 Unlock Charts");
+            unlockChartBtn.Size = RibbonItemSize.Large;
+
+            lockGroup.Items.Add(lockChartBtn);
+            lockGroup.Items.Add(unlockChartBtn);
+
             // ── Chart Range Tab ──────────────────────────────────────
             var chartTab = spreadsheet.RibbonTabs.Add("Chart Range");
             var chartGroup = chartTab.Groups.Add("Multi-Range Selection");
@@ -81,7 +89,53 @@
     "  if (e.item.name === 'addRangeBtn')    { addRangeToSelection();      }" +
     "  if (e.item.name === 'setRangeBtn')    { applyRangesToSpreadsheet(); }" +
     "  if (e.item.name === 'clearRangeBtn')  { clearChartRanges();         }" +
+    "  if (e.item.name === 'lockChartBtn')   { lockCharts();   }" +
+    "  if (e.item.name === 'unlockChartBtn') { unlockCharts(); }" +
     "}";
     }
 
 }).Open(filePath).GetHtml())
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    var observer = new MutationObserver(function (mutations) {
+        mutations.forEach(function (mutation) {
+            mutation.addedNodes.forEach(function (node) {
+                if (node.nodeType === 1) {
+                    hideChartStyleMenuItems(node);
+                }
+            });
+        });
+    });
+
+    observer.observe(document.body, { childList: true, subtree: true });
+});
+
+function hideChartStyleMenuItems(root) {
+    var allItems = root.querySelectorAll
+        ? root.querySelectorAll("td.dxm-content, li.dxm-item, .dxm-item")
+        : [];
+
+    allItems.forEach(function (item) {
+        var text = item.innerText || item.textContent || "";
+        if (text.trim().toLowerCase().indexOf("style") !== -1) {
+            var menuItem = item.closest("tr, li, .dxm-item") || item;
+            menuItem.style.display = "none";
+        }
+    });
+    }
+
+    function hideDesignTab() {
+        document.querySelectorAll("a.dxtc-link").forEach(function (el) {
+            if (el.innerText.trim() === "Design") {
+                el.style.display = "none";
+            }
+        });
+    }
+
+    hideDesignTab();
+
+    // Re-run when DOM updates
+    const observer = new MutationObserver(hideDesignTab);
+    observer.observe(document.body, { childList: true, subtree: true });
+</script>

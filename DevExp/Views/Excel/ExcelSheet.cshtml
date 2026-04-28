@@ -42,7 +42,7 @@
         }
         _nativeAlert(msg);
     };
-
+   
     // Save
     ExcelSpreadSheet.CustomCallback.AddHandler(function (s, e) {
         if (e.parameter === 'saved') {
@@ -52,8 +52,7 @@
 
     function saveExcel() {
         ExcelSpreadSheet.PerformCallback({
-            customAction: 'save'//,
-            //fileName:     currentFileName
+            customAction: 'save'
         });
     }
 
@@ -82,17 +81,14 @@
             return;
         }
 
-        statusEl.innerHTML =
-            '<span style="color:gray">Applying ' + range + '...</span>';
-
+        statusEl.innerHTML = '<span style="color:gray">Applying ' + range + '...</span>';
         pendingAction = action;
         pendingRange  = range;
 
         ExcelSpreadSheet.PerformCallback({
             customAction: action === 'lock' ? 'lock' : 'unlock',
             lockAction:   action,
-            cellRange:    range//,
-            //fileName:     currentFileName
+            cellRange:    range
         });
 
         if (!lockHandlerAdded) {
@@ -120,11 +116,7 @@
         return letter;
     }
 
-
-
-    //////
     // ─── Chart Multi-Range Selection ────────────────────────────────────────────
-
     window.selectedRanges = [];
 
     function addRangeToSelection() {
@@ -175,12 +167,10 @@
 
     function applyRangesToSpreadsheet() {
         var statusEl = document.getElementById('actionStatus');
-
         if (!window.selectedRanges || window.selectedRanges.length === 0) {
             statusEl.innerHTML = '<span style="color:red;">❌ Please add at least one range first.</span>';
             return;
         }
-
         var combinedRange = window.selectedRanges.join(',');
         statusEl.innerHTML = '<span style="color:gray;">⏳ Setting range <b>' + combinedRange + '</b>...</span>';
 
@@ -193,14 +183,87 @@
             ExcelSpreadSheet.EndCallback.RemoveHandler(onRangeSet);
             window.selectedRanges = [];
             statusEl.innerHTML =
-                '<span style="color:green;">✅ Range set! ' +
-                'Now click Insert and create Chart of this Range. ';
+                '<span style="color:green;">✅ Range set! ' + 'Now click Insert and create Chart of this Range. ';
         });
     }
 
     function clearChartRanges() {
         window.selectedRanges = [];
-        document.getElementById('actionStatus').innerHTML =
-            '<span style="color:gray;">&#128465; Chart ranges cleared.</span>';
+        document.getElementById('actionStatus').innerHTML ='<span style="color:gray;">&#128465; Chart ranges cleared.</span>';
+    }
+
+
+    //chart lock unlock
+    function lockCharts() { applyChartLock('lockCharts'); }
+    function unlockCharts() { applyChartLock('unlockCharts'); }
+
+    function applyChartLock(action) {
+        var statusEl = document.getElementById('actionStatus');
+        statusEl.innerHTML = '<span style="color:gray;">⏳ ' +
+            (action === 'lockCharts' ? 'Locking' : 'Unlocking') + ' all charts...</span>';
+
+        ExcelSpreadSheet.PerformCallback({
+            customAction: action
+        });
+
+        ExcelSpreadSheet.EndCallback.AddHandler(function onChartLockDone() {
+            ExcelSpreadSheet.EndCallback.RemoveHandler(onChartLockDone);
+            statusEl.innerHTML = action === 'lockCharts'
+                ? '<span style="color:green;">✅ All charts locked!</span>'
+                : '<span style="color:green;">✅ All charts unlocked!</span>';
+        });
+    }
+
+    // ── Hide Chart Styles from Design ribbon tab + right-click context menu ──
+    var _chartStylesObserver = new MutationObserver(function () {
+        hideChartStyles();
+    });
+
+    _chartStylesObserver.observe(document.body, {
+        childList: true,
+        subtree: true
+    });
+
+    function hideChartStyles() {
+        // ── 1. Hide from Design tab ribbon ──
+        var allTexts = document.querySelectorAll('td, span, div, li');
+        allTexts.forEach(function (el) {
+            if (!el || !el.textContent) return;
+            var text = el.textContent.trim();
+            if (text === 'Chart Styles' || text === 'Chart\nStyles') {
+                // Walk up to ribbon group container and hide it
+                var parent = el;
+                for (var i = 0; i < 8; i++) {
+                    if (!parent || !parent.parentElement) break;
+                    parent = parent.parentElement;
+                    var cls = parent.className || '';
+                    if (cls.indexOf('dxrb-g') >= 0 ||
+                        cls.indexOf('dxRibbonGroup') >= 0 ||
+                        cls.indexOf('dxr-g') >= 0 ||
+                        cls.indexOf('dxrb-item') >= 0 ||
+                        cls.indexOf('dxRibbonItem') >= 0) {
+                        parent.style.setProperty('display', 'none', 'important');
+                        break;
+                    }
+                }
+            }
+        });
+
+        // ── 2. Hide from right-click context menu ──
+        var menuItems = document.querySelectorAll(
+            '.dxm-item, .dxMenuItem, [id*="contextMenu"] td, .dxmItem'
+        );
+        menuItems.forEach(function (item) {
+            if (item.textContent && item.textContent.trim().indexOf('Chart Style') >= 0) {
+                item.style.setProperty('display', 'none', 'important');
+                // Also hide separator above/below
+                var prev = item.previousElementSibling;
+                var next = item.nextElementSibling;
+                if (prev && (prev.className || '').indexOf('dxm-sep') >= 0)
+                    prev.style.setProperty('display', 'none', 'important');
+                if (next && (next.className || '').indexOf('dxm-sep') >= 0)
+                    next.style.setProperty('display', 'none', 'important');
+            }
+        });
     }
 </script>

@@ -96,7 +96,14 @@ namespace DevExp.Controllers
             {
                 return SetChartRangeCallback();
             }
-
+            if (customAction == "lockCharts")
+            {
+                return ApplyChartLockCallback(true);
+            }
+            if (customAction == "unlockCharts")
+            {
+                return ApplyChartLockCallback(false);
+            }
             SpreadsheetExtension.SaveCopy("ExcelSpreadSheet", path);
 
             // ── AUTO RELINK all charts to original ranges + cleanup all temp columns ──
@@ -112,7 +119,6 @@ namespace DevExp.Controllers
                     var sheet = document.Worksheets.ActiveWorksheet;
                     int totalCharts = sheet.Charts.Count;
 
-                    // ── Relink each chart — match by order of creation ──
                     for (int chartIndex = 0; chartIndex < origList.Count; chartIndex++)
                     {
                         int actualChartIndex = totalCharts - origList.Count + chartIndex;
@@ -312,6 +318,7 @@ namespace DevExp.Controllers
 
             return SpreadsheetExtension.GetCallbackResult(GetSpreadsheetSettings(fileName));
         }
+
         private string GetFilePath(string fileName)
         {
             string folder = Server.MapPath("~/App_Data/ExcelFiles/");
@@ -448,5 +455,60 @@ namespace DevExp.Controllers
             );
         }
 
+        [HttpPost]
+        public ActionResult ApplyChartLockCallback(bool lockCharts)
+        {
+            string fileName = Request.Params["fileName"];
+            string path = GetFilePath(fileName ?? "NewFile.xlsx");
+
+            try
+            {
+                var document = SpreadsheetExtension.GetCurrentDocument("ExcelSpreadSheet");
+                var sheet = document.Worksheets.ActiveWorksheet;
+
+                if (sheet.IsProtected)
+                    sheet.Unprotect("");
+
+                // ── CORRECT API: chart.Options.Protection ──
+                foreach (var chart in sheet.Charts)
+                {
+                    chart.Options.Protection = lockCharts
+                        ? DevExpress.Spreadsheet.Charts.ChartProtection.All
+                        : DevExpress.Spreadsheet.Charts.ChartProtection.None;
+                }
+
+                Session["ChartsLocked_" + fileName] = lockCharts;
+
+                var lockedRanges = Session["LockedRanges_" + fileName] as List<string>;
+                bool hasLockedCells = lockedRanges != null && lockedRanges.Count > 0;
+
+                if (lockCharts || hasLockedCells)
+                {
+                    sheet.Protect("",
+                        DevExpress.Spreadsheet.WorksheetProtectionPermissions.SelectLockedCells |
+                        DevExpress.Spreadsheet.WorksheetProtectionPermissions.SelectUnlockedCells |
+                        DevExpress.Spreadsheet.WorksheetProtectionPermissions.Sort |
+                        DevExpress.Spreadsheet.WorksheetProtectionPermissions.AutoFilters |
+                        DevExpress.Spreadsheet.WorksheetProtectionPermissions.FormatCells |
+                        DevExpress.Spreadsheet.WorksheetProtectionPermissions.FormatColumns |
+                        DevExpress.Spreadsheet.WorksheetProtectionPermissions.FormatRows |
+                        DevExpress.Spreadsheet.WorksheetProtectionPermissions.InsertRows |
+                        DevExpress.Spreadsheet.WorksheetProtectionPermissions.InsertColumns |
+                        DevExpress.Spreadsheet.WorksheetProtectionPermissions.DeleteRows |
+                        DevExpress.Spreadsheet.WorksheetProtectionPermissions.DeleteColumns |
+                        DevExpress.Spreadsheet.WorksheetProtectionPermissions.InsertHyperlinks);
+                }
+
+                SpreadsheetExtension.SaveCopy("ExcelSpreadSheet", path);
+            }
+            catch (Exception ex)
+            {
+                return Content("error: " + ex.Message);
+            }
+
+            return SpreadsheetExtension.GetCallbackResult(
+                GetSpreadsheetSettings(fileName ?? "NewFile.xlsx")
+            );
+        }
     }
 }
