@@ -34,7 +34,7 @@
 
     if (!isReadonly)
     {
-        
+
         settings.RibbonMode = SpreadsheetRibbonMode.Ribbon;
 
         settings.Init = (sender, e) =>
@@ -55,12 +55,33 @@
 
             lockGroup.Items.Add(lockBtn);
             lockGroup.Items.Add(unlockBtn);
+
+            // ── Chart Range Tab ──────────────────────────────────────
+            var chartTab = spreadsheet.RibbonTabs.Add("Chart Range");
+            var chartGroup = chartTab.Groups.Add("Multi-Range Selection");
+
+            var addRangeBtn = new RibbonButtonItem("addRangeBtn", "➕ Add Range");
+            addRangeBtn.Size = RibbonItemSize.Large;
+
+            var setRangeBtn = new RibbonButtonItem("setRangeBtn", "✅ Set Range");
+            setRangeBtn.Size = RibbonItemSize.Large;
+
+            var clearRangeBtn = new RibbonButtonItem("clearRangeBtn", "🗑️ Clear Ranges");
+            clearRangeBtn.Size = RibbonItemSize.Large;
+
+            chartGroup.Items.Add(addRangeBtn);
+            chartGroup.Items.Add(setRangeBtn);
+            chartGroup.Items.Add(clearRangeBtn);
         };
 
-        settings.ClientSideEvents.CustomCommandExecuted = @"function(s, e) {
-            if (e.item.name === 'lockCellsBtn')   { lockSelected();   }
-            if (e.item.name === 'unlockCellsBtn') { unlockSelected(); }
-        }";
+        settings.ClientSideEvents.CustomCommandExecuted =
+    "function(s, e) {" +
+    "  if (e.item.name === 'lockCellsBtn')   { lockSelected();             }" +
+    "  if (e.item.name === 'unlockCellsBtn') { unlockSelected();           }" +
+    "  if (e.item.name === 'addRangeBtn')    { addRangeToSelection();      }" +
+    "  if (e.item.name === 'setRangeBtn')    { applyRangesToSpreadsheet(); }" +
+    "  if (e.item.name === 'clearRangeBtn')  { clearChartRanges();         }" +
+    "}";
     }
 
 }).Open(filePath).GetHtml())

@@ -2,8 +2,10 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Web.Mvc;
+using DevExpress.Spreadsheet;
 using DevExpress.Web.Mvc;
 using OfficeOpenXml;
+using DevExpress.Spreadsheet.Charts;
 
 namespace DevExp.Controllers
 {
@@ -90,13 +92,77 @@ namespace DevExp.Controllers
             {
                 return ApplyLockCallback();
             }
+            if (customAction == "setChartRange")
+            {
+                return SetChartRangeCallback();
+            }
 
-            // Normal save
             SpreadsheetExtension.SaveCopy("ExcelSpreadSheet", path);
+
+            // ── AUTO RELINK all charts to original ranges + cleanup all temp columns ──
+            var tempList = Session["TempChartRange_" + fileName] as List<string>;
+            var origList = Session["OriginalChartRange_" + fileName] as List<string>;
+
+            if (tempList != null && tempList.Count > 0 &&
+                origList != null && origList.Count > 0)
+            {
+                try
+                {
+                    var document = SpreadsheetExtension.GetCurrentDocument("ExcelSpreadSheet");
+                    var sheet = document.Worksheets.ActiveWorksheet;
+                    int totalCharts = sheet.Charts.Count;
+
+                    // ── Relink each chart — match by order of creation ──
+                    for (int chartIndex = 0; chartIndex < origList.Count; chartIndex++)
+                    {
+                        int actualChartIndex = totalCharts - origList.Count + chartIndex;
+                        if (actualChartIndex < 0 || actualChartIndex >= totalCharts) continue;
+
+                        var chart = sheet.Charts[actualChartIndex];
+                        var originalRanges = origList[chartIndex].Split(',');
+
+                        if (chart.Series.Count > 0 && originalRanges.Length >= 2)
+                        {
+                            var argumentRange = sheet.Range[originalRanges[0].Trim()];
+                            for (int i = 0; i < chart.Series.Count; i++)
+                            {
+                                var valueRangeStr = i + 1 < originalRanges.Length
+                                    ? originalRanges[i + 1].Trim()
+                                    : originalRanges[originalRanges.Length - 1].Trim();
+
+                                chart.Series[i].Arguments = ChartData.FromRange(argumentRange);
+                                chart.Series[i].Values = ChartData.FromRange(sheet.Range[valueRangeStr]);
+                            }
+                        }
+                        else if (chart.Series.Count > 0 && originalRanges.Length == 1)
+                        {
+                            chart.Series[0].Values = ChartData.FromRange(sheet.Range[originalRanges[0].Trim()]);
+                        }
+                    }
+
+                    foreach (var tempAddr in tempList)
+                    {
+                        try
+                        {
+                            sheet.Range[tempAddr].ClearContents();
+                            sheet.Range[tempAddr].ClearFormats();
+                        }
+                        catch { }
+                    }
+
+                    sheet.Selection = sheet.Range["A1"];
+
+                    SpreadsheetExtension.SaveCopy("ExcelSpreadSheet", path);
+
+                    Session.Remove("TempChartRange_" + fileName);
+                    Session.Remove("OriginalChartRange_" + fileName);
+                }
+                catch { }
+            }
 
             var lockedRanges = Session["LockedRanges_" + fileName] as List<string>;
             if (lockedRanges != null && lockedRanges.Count > 0)
-            {
+            {   
                 using (var package = new ExcelPackage(new FileInfo(path)))
                 {
                     var sheet = package.Workbook.Worksheets[1];
@@ -150,70 +216,70 @@ namespace DevExp.Controllers
                 var key = "LockedRanges_" + fileName;
                 var lockedRanges = Session[key] as List<string> ?? new List<string>();
 
+                // Support comma-separated multi-ranges from Ctrl+click
+                var incomingRanges = cellRange.Split(',');
+
                 if (action == "lock")
                 {
-                    if (!lockedRanges.Contains(cellRange))
-                        lockedRanges.Add(cellRange);
+                    foreach (var r in incomingRanges)
+                    {
+                        var trimmed = r.Trim();
+                        if (!string.IsNullOrEmpty(trimmed) && !lockedRanges.Contains(trimmed))
+                            lockedRanges.Add(trimmed);
+                    }
                 }
                 else
                 {
-                    var unlockRange = sheet.Range[cellRange];
-                    int uRowStart = unlockRange.TopRowIndex;
-                    int uRowEnd = unlockRange.BottomRowIndex;
-                    int uColStart = unlockRange.LeftColumnIndex;
-                    int uColEnd = unlockRange.RightColumnIndex;
-
-                    var newLockedRanges = new List<string>();
-
-                    foreach (var lockedRange in lockedRanges)
+                    foreach (var singleRange in incomingRanges)
                     {
-                        try
+                        var trimmed = singleRange.Trim();
+                        if (string.IsNullOrEmpty(trimmed)) continue;
+
+                        var unlockRange = sheet.Range[trimmed];
+                        int uRowStart = unlockRange.TopRowIndex;
+                        int uRowEnd = unlockRange.BottomRowIndex;
+                        int uColStart = unlockRange.LeftColumnIndex;
+                        int uColEnd = unlockRange.RightColumnIndex;
+
+                        var newLockedRanges = new List<string>();
+
+                        foreach (var lockedRange in lockedRanges)
                         {
-                            var lr = sheet.Range[lockedRange];
-                            int lRowStart = lr.TopRowIndex;
-                            int lRowEnd = lr.BottomRowIndex;
-                            int lColStart = lr.LeftColumnIndex;
-                            int lColEnd = lr.RightColumnIndex;
+                            try
+                            {
+                                var lr = sheet.Range[lockedRange];
+                                int lRowStart = lr.TopRowIndex;
+                                int lRowEnd = lr.BottomRowIndex;
+                                int lColStart = lr.LeftColumnIndex;
+                                int lColEnd = lr.RightColumnIndex;
 
-                            bool rowOverlap = uRowStart <= lRowEnd && uRowEnd >= lRowStart;
-                            bool colOverlap = uColStart <= lColEnd && uColEnd >= lColStart;
+                                bool rowOverlap = uRowStart <= lRowEnd && uRowEnd >= lRowStart;
+                                bool colOverlap = uColStart <= lColEnd && uColEnd >= lColStart;
 
-                            if (!(rowOverlap && colOverlap))
-                            {
-                                newLockedRanges.Add(lockedRange);
-                                continue;
-                            }
+                                if (!(rowOverlap && colOverlap))
+                                {
+                                    newLockedRanges.Add(lockedRange);
+                                    continue;
+                                }
 
-                            if (lRowStart < uRowStart)
-                            {
-                                newLockedRanges.Add(GetRangeAddress(lRowStart, lColStart, uRowStart - 1, lColEnd));
+                                if (lRowStart < uRowStart)
+                                    newLockedRanges.Add(GetRangeAddress(lRowStart, lColStart, uRowStart - 1, lColEnd));
+                                if (lRowEnd > uRowEnd)
+                                    newLockedRanges.Add(GetRangeAddress(uRowEnd + 1, lColStart, lRowEnd, lColEnd));
+                                if (lColStart < uColStart)
+                                    newLockedRanges.Add(GetRangeAddress(
+                                        Math.Max(lRowStart, uRowStart), lColStart,
+                                        Math.Min(lRowEnd, uRowEnd), uColStart - 1));
+                                if (lColEnd > uColEnd)
+                                    newLockedRanges.Add(GetRangeAddress(
+                                        Math.Max(lRowStart, uRowStart), uColEnd + 1,
+                                        Math.Min(lRowEnd, uRowEnd), lColEnd));
                             }
-                                
-                            if (lRowEnd > uRowEnd)
-                            {
-                                newLockedRanges.Add(GetRangeAddress(uRowEnd + 1, lColStart, lRowEnd, lColEnd));
-                            }
-                                
-                            if (lColStart < uColStart)
-                            {
-                                newLockedRanges.Add(GetRangeAddress(Math.Max(lRowStart, uRowStart), lColStart,
-                                                    Math.Min(lRowEnd, uRowEnd), uColStart - 1));
-                            }
-                                
-                            if (lColEnd > uColEnd)
-                            {
-                                newLockedRanges.Add(GetRangeAddress(Math.Max(lRowStart, uRowStart), uColEnd + 1, 
-                                                    Math.Min(lRowEnd, uRowEnd), lColEnd));
-                            }
-                                
+                            catch { newLockedRanges.Add(lockedRange); }
                         }
-                        catch
-                        {
-                            newLockedRanges.Add(lockedRange);
-                        }
+
+                        lockedRanges = newLockedRanges;
                     }
-
-                    lockedRanges = newLockedRanges;
                 }
 
                 Session[key] = lockedRanges;
@@ -246,7 +312,6 @@ namespace DevExp.Controllers
 
             return SpreadsheetExtension.GetCallbackResult(GetSpreadsheetSettings(fileName));
         }
-
         private string GetFilePath(string fileName)
         {
             string folder = Server.MapPath("~/App_Data/ExcelFiles/");
@@ -299,5 +364,89 @@ namespace DevExp.Controllers
             }
             return letter;
         }
+
+        [HttpPost]
+        public ActionResult SetChartRangeCallback()
+        {
+            string fileName = Request.Params["fileName"];
+            string cellRange = Request.Params["cellRange"];
+            string path = GetFilePath(fileName ?? "NewFile.xlsx");
+
+            try
+            {
+                var document = SpreadsheetExtension.GetCurrentDocument("ExcelSpreadSheet");
+                var sheet = document.Worksheets.ActiveWorksheet;
+
+                var ranges = cellRange.Split(',');
+
+                int lastUsedCol = 0;
+                foreach (var cell in sheet.GetExistingCells())
+                {
+                    if (cell.ColumnIndex > lastUsedCol)
+                        lastUsedCol = cell.ColumnIndex;
+                }
+
+                int tempColStart = lastUsedCol + 100;
+                int tempCol = tempColStart;
+
+                int firstRowIndex = -1;
+                int lastRowIndex = -1;
+                int numCols = 0;
+
+                foreach (var r in ranges)
+                {
+                    var trimmed = r.Trim();
+                    if (string.IsNullOrEmpty(trimmed)) continue;
+
+                    var range = sheet.Range[trimmed];
+                    int rowStart = range.TopRowIndex;
+                    int rowEnd = range.BottomRowIndex;
+                    int colStart = range.LeftColumnIndex;
+                    int colEnd = range.RightColumnIndex;
+
+                    if (firstRowIndex < 0) firstRowIndex = rowStart;
+                    lastRowIndex = rowEnd;
+
+                    for (int c = colStart; c <= colEnd; c++)
+                    {
+                        for (int row = rowStart; row <= rowEnd; row++)
+                        {
+                            sheet.Cells[firstRowIndex + (row - rowStart), tempCol].Value =
+                                sheet.Cells[row, c].Value;
+                        }
+                        tempCol++;
+                        numCols++;
+                    }
+                }
+
+                if (firstRowIndex >= 0 && numCols > 0)
+                {
+                    string tempRangeAddress =
+                        ColIndexToLetter(tempColStart) + (firstRowIndex + 1) + ":" +
+                        ColIndexToLetter(tempColStart + numCols - 1) + (lastRowIndex + 1);
+
+                    sheet.Selection = sheet.Range[tempRangeAddress];
+
+                    // ── Store both temp and original range in session as LISTS ──
+                    var tempList = Session["TempChartRange_" + fileName] as List<string> ?? new List<string>();
+                    var origList = Session["OriginalChartRange_" + fileName] as List<string> ?? new List<string>();
+
+                    tempList.Add(tempRangeAddress);
+                    origList.Add(cellRange);
+
+                    Session["TempChartRange_" + fileName] = tempList;
+                    Session["OriginalChartRange_" + fileName] = origList;
+                }
+            }
+            catch (Exception ex)
+            {
+                return Content("error: " + ex.Message);
+            }
+
+            return SpreadsheetExtension.GetCallbackResult(
+                GetSpreadsheetSettings(fileName ?? "NewFile.xlsx")
+            );
+        }
+
     }
 }

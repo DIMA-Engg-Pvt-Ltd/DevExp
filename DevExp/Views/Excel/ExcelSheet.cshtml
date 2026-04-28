@@ -29,7 +29,6 @@
 <div id="spreadsheetPanel">
     @Html.Partial("_ExcelSpreadSheetPartial")
 </div>
-
 <script>
     var currentFileName  = '@Html.Raw(fileName)';
     var lockHandlerAdded = false;
@@ -119,5 +118,89 @@
             colNum  = Math.floor((colNum - mod - 1) / 26);
         }
         return letter;
+    }
+
+
+
+    //////
+    // ─── Chart Multi-Range Selection ────────────────────────────────────────────
+
+    window.selectedRanges = [];
+
+    function addRangeToSelection() {
+        var statusEl = document.getElementById('actionStatus');
+        try {
+            var sel = ExcelSpreadSheet.GetSelection();
+            if (!sel) {
+                statusEl.innerHTML = '<span style="color:red;">❌ Click a cell or select a range first.</span>';
+                return;
+            }
+
+            var range = '';
+            if (typeof sel === 'string') {
+                range = sel;
+            } else {
+                var leftCol = sel.leftColumnIndex !== undefined ? sel.leftColumnIndex : sel.LeftColumnIndex;
+                var topRow = sel.topRowIndex !== undefined ? sel.topRowIndex : sel.TopRowIndex;
+                var rightCol = sel.rightColumnIndex !== undefined ? sel.rightColumnIndex : sel.RightColumnIndex;
+                var bottomRow = sel.bottomRowIndex !== undefined ? sel.bottomRowIndex : sel.BottomRowIndex;
+
+                if (leftCol === undefined || topRow === undefined) {
+                    statusEl.innerHTML = '<span style="color:red;">❌ Could not read selection properties.</span>';
+                    return;
+                }
+                var startCell = columnToLetter(leftCol) + (topRow + 1);
+                var endCell = columnToLetter(rightCol) + (bottomRow + 1);
+                range = (startCell === endCell) ? startCell : startCell + ':' + endCell;
+            }
+
+            if (!window.selectedRanges) window.selectedRanges = [];
+
+            var found = false;
+            for (var i = 0; i < window.selectedRanges.length; i++) {
+                if (window.selectedRanges[i] === range) { found = true; break; }
+            }
+            if (!found) window.selectedRanges.push(range);
+
+            statusEl.innerHTML =
+                '<span style="color:blue;">&#128204; Chart ranges: <b>[' +
+                window.selectedRanges.join(', ') +
+                ']</b> ';//— Add more ranges or click &#9989; Set Range &amp; pick chart type</span>
+
+        } catch (err) {
+            document.getElementById('actionStatus').innerHTML =
+                '<span style="color:red;">❌ Error: ' + err.message + '</span>';
+        }
+    }
+
+    function applyRangesToSpreadsheet() {
+        var statusEl = document.getElementById('actionStatus');
+
+        if (!window.selectedRanges || window.selectedRanges.length === 0) {
+            statusEl.innerHTML = '<span style="color:red;">❌ Please add at least one range first.</span>';
+            return;
+        }
+
+        var combinedRange = window.selectedRanges.join(',');
+        statusEl.innerHTML = '<span style="color:gray;">⏳ Setting range <b>' + combinedRange + '</b>...</span>';
+
+        ExcelSpreadSheet.PerformCallback({
+            customAction: 'setChartRange',
+            cellRange: combinedRange
+        });
+
+        ExcelSpreadSheet.EndCallback.AddHandler(function onRangeSet() {
+            ExcelSpreadSheet.EndCallback.RemoveHandler(onRangeSet);
+            window.selectedRanges = [];
+            statusEl.innerHTML =
+                '<span style="color:green;">✅ Range set! ' +
+                'Now click Insert and create Chart of this Range. ';
+        });
+    }
+
+    function clearChartRanges() {
+        window.selectedRanges = [];
+        document.getElementById('actionStatus').innerHTML =
+            '<span style="color:gray;">&#128465; Chart ranges cleared.</span>';
     }
 </script>
